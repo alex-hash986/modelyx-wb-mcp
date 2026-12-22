@@ -1,0 +1,4 @@
+[deploy]
+startCommand = "python -m modelyx_wb.app"
+healthcheckPath = "/health"
+healthcheckTimeout = 90

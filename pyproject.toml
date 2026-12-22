@@ -1,0 +1,18 @@
+[project]
+name = "modelyx-wb"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+ "fastmcp>=3,<4", "httpx>=0.28,<0.29", "pydantic>=2.11,<3",
+ "openpyxl>=3.1,<4", "langfuse>=3.10,<4", "python-dotenv>=1,<2", "uvicorn>=0.35"
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
