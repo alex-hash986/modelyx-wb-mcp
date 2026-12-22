@@ -171,13 +171,15 @@ class WB:
         )
 
     async def _apify(self, count, **params):
-        source, code, items = await self.apify.fetch(count, **params)
-        return result({source: code}, self.dest, count, items)
+        source, code, items, reviews = await self.apify.fetch(count, **params)
+        return result({source: code}, self.dest, count, items, reviews)
 
-    async def detail(self, article: Article):
+    async def detail(self, article: Article, *, include_reviews=False):
         if self.apify:
             return await self._apify(
-                1, article=TypeAdapter(Article).validate_python(article, strict=True)
+                1,
+                include_reviews=include_reviews,
+                article=TypeAdapter(Article).validate_python(article, strict=True),
             )
         return await self._catalog(
             DETAIL,

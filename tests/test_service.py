@@ -174,7 +174,7 @@ def test_flush_after_end(name):
         assert client.start_observation.call_args.kwargs["as_type"] == "tool"
         assert client.start_observation.call_args.kwargs["name"] == name
         span.end.assert_called_once()
-        span.score_trace.assert_called_once_with(name="completeness", value=0.5)
+        span.score_trace.assert_called_once_with(name="completeness", value=0.0)
         assert client.mock_calls[-1][0] == "flush"
 
     asyncio.run(run())
