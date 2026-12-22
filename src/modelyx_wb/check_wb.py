@@ -3,6 +3,7 @@
 import asyncio
 from datetime import UTC, datetime
 
+from .apify_client import DETAIL_SOURCE, SEARCH_SOURCE
 from .config import Settings
 from .models import Search
 from .wb import DETAIL, SEARCH, WB
@@ -13,7 +14,7 @@ async def main():
     print(
         datetime.now(UTC).isoformat(),
         "dest",
-        settings.dest,
+        settings.catalog_dest,
         "proxy",
         bool(settings.proxy),
     )
@@ -21,14 +22,14 @@ async def main():
         search = await wb.search(Search(query="термокружка 450 мл", limit=1))
         detail = await wb.detail("197247620")
         print(
-            "search v9",
-            search.sources.get(SEARCH),
+            "Apify search" if settings.use_apify else "search v9",
+            search.sources.get(SEARCH_SOURCE if settings.use_apify else SEARCH),
             "valid products",
             len(search.products) or "нет данных",
         )
         print(
-            "detail v2",
-            detail.sources.get(DETAIL),
+            "Apify detail" if settings.use_apify else "detail v2",
+            detail.sources.get(DETAIL_SOURCE if settings.use_apify else DETAIL),
             "price_kopecks",
             (detail.products[0].price_kopecks if detail.products else None)
             or "нет данных",

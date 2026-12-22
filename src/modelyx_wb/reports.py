@@ -77,7 +77,7 @@ def export(report):
     for seller in m.sellers or []:
         row(s, seller.id, seller.name, seller.feedbacks)
     row(
-        s, "Первые уникальные артикулы WB, popular. Цены только по известным значениям."
+        s, "Первые уникальные артикулы в порядке выдачи источника. Цены только по известным значениям."
     )
     row(s, report.message)
     for warning in report.warnings:

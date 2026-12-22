@@ -19,6 +19,7 @@ from .analysis import (
     phrase,
     topics,
 )
+from .apify_client import DETAIL_SOURCE, SEARCH_SOURCE
 from .config import Settings
 from .models import Article, Search
 from .reports import cleanup, export
@@ -52,7 +53,7 @@ def answer(count, items, states, notes, query=None):
             url.endswith(endpoint) and code == "403" for url, code in states.items()
         ):
             notes.append(f"{label} — нет данных от этого источника (403).")
-    r = result(states, settings.dest, count, items, warnings=notes)
+    r = result(states, settings.catalog_dest, count, items, warnings=notes)
     if "таймаут" in states.values():
         r.message = "WB не ответил вовремя (таймаут). Доступны только полученные поля. Повторите позже."
     if "403" in states.values():
@@ -69,6 +70,9 @@ def answer(count, items, states, notes, query=None):
 
 
 def verified_prices(data):
+    # Actor price.value is explicitly RUB. Direct WB still requires confirmation.
+    if data.sources.keys() & {SEARCH_SOURCE, DETAIL_SOURCE}:
+        return []
     if os.getenv("WB_PRICE_CONFIRMED") != "1" and any(
         p.price_kopecks is not None for p in data.products
     ):
@@ -78,18 +82,22 @@ def verified_prices(data):
     return []
 
 
+def catalog_timeout(default):
+    return settings.apify_timeout_s + 2 if settings.use_apify else default
+
+
 async def bounded(awaitable, seconds=23):
     try:
         async with asyncio.timeout(seconds):
             return await awaitable
     except TimeoutError:
-        return result({"WB": "таймаут"}, settings.dest, 1, [])
+        return result({"WB": "таймаут"}, settings.catalog_dest, 1, [])
 
 
 async def search(query, limit):
     request = Search(query=query, limit=limit)
     async with WB(settings) as wb:
-        data = await bounded(wb.search(request))
+        data = await bounded(wb.search(request), catalog_timeout(23))
     return answer(limit, data.products, data.sources, verified_prices(data), query)
 
 
@@ -100,7 +108,7 @@ async def wb_search(query: Query, limit: Limit = 10) -> Answer:
 
 async def card(wb, article):
     static, detail = await asyncio.gather(
-        bounded(wb.probe(article), 14), bounded(wb.detail(article), 14)
+        bounded(wb.probe(article), 14), bounded(wb.detail(article), catalog_timeout(14))
     )
     notes = verified_prices(detail)
     p = static.products[0] if static.products else None
@@ -150,7 +158,9 @@ async def wb_analyze(article: Article) -> Analysis:
         query = phrase(p)
         items = []
         if query:
-            data = await bounded(wb.search(Search(query=query, limit=50)), 9)
+            data = await bounded(
+                wb.search(Search(query=query, limit=50)), catalog_timeout(9)
+            )
             notes.extend(verified_prices(data))
             states.update(data.sources)
             items = [
@@ -184,14 +194,21 @@ def warn(r, text):
 
 async def collect(query):
     data = await search(query, 50)
-    return Report(**data, metrics=metrics(data["products"] or []))
+    items = data["products"] or []
+    report = Report(**data, metrics=metrics(items))
+    if any(not p.seller_id and p.seller and p.feedbacks is not None for p in items):
+        warn(
+            report,
+            "Для продавцов без ID использовано нормализованное имя. Одноимённые магазины могут объединиться.",
+        )
+    return report
 
 
 async def process(query, action, slot=None):
     Search(query=query)
-    k = key(query, settings.dest)
+    k = key(query, settings.catalog_dest)
     async with locks[hash(k) % len(locks)]:
-        if slot and (query, slot) not in pending(settings.dest):
+        if slot and (query, slot) not in pending(settings.catalog_dest):
             return None
         r = None
         try:
@@ -267,7 +284,7 @@ async def scheduler():
     while True:
         try:
             cleanup()
-            for q, slot in pending(settings.dest):
+            for q, slot in pending(settings.catalog_dest):
                 await process(q, "run", slot)
         except Exception:  # noqa: BLE001 - isolate optional file and timer failures
             logging.getLogger("modelyx_wb").warning(

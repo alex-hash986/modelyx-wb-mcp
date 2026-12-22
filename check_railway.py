@@ -5,6 +5,7 @@ import sys
 
 import httpx
 
+from modelyx_wb.apify_client import DETAIL_SOURCE, SEARCH_SOURCE
 from modelyx_wb.app import ProbeResult
 from modelyx_wb.config import Settings
 from modelyx_wb.wb import DETAIL, SEARCH
@@ -26,7 +27,7 @@ def main():
             "method": "tools/call",
             "params": {"name": "wb_probe", "arguments": {"article": "197247620"}},
         },
-        timeout=35,
+        timeout=130,
         trust_env=False,
     )
     if response.status_code != 200:
@@ -36,14 +37,14 @@ def main():
     )
     print(data.collected_at, "dest", data.dest, "cached", data.cached)
     print(
-        "search v9",
-        data.sources.get(SEARCH),
+        "Apify search" if SEARCH_SOURCE in data.sources else "search v9",
+        data.sources.get(SEARCH_SOURCE) or data.sources.get(SEARCH),
         "products",
         data.search_count or "нет данных",
     )
     print(
-        "detail v2",
-        data.sources.get(DETAIL),
+        "Apify detail" if DETAIL_SOURCE in data.sources else "detail v2",
+        data.sources.get(DETAIL_SOURCE) or data.sources.get(DETAIL),
         "price_kopecks",
         data.price_kopecks or "нет данных",
     )

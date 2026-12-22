@@ -1,7 +1,10 @@
 import os
+from typing import Literal
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr
+
+APIFY_DEST = 1259570991  # Moscow, observed actor destination
 
 
 class Settings(BaseModel):
@@ -13,6 +16,20 @@ class Settings(BaseModel):
     public: SecretStr
     secret: SecretStr
     host: str
+    apify_token: SecretStr = SecretStr("")
+    wb_provider: Literal["auto", "direct", "apify"] = "auto"
+    apify_timeout_s: int = Field(default=60, ge=10, le=120)
+    apify_max_charge_usd: float = Field(default=0.15, gt=0, le=0.15)
+
+    @property
+    def use_apify(self):
+        return self.wb_provider == "apify" or (
+            self.wb_provider == "auto" and bool(self.apify_token.get_secret_value())
+        )
+
+    @property
+    def catalog_dest(self):
+        return APIFY_DEST if self.use_apify else self.dest
 
     @classmethod
     def load(cls):
@@ -26,6 +43,10 @@ class Settings(BaseModel):
             if proxy:
                 HttpUrl(proxy)
             return cls(
+                apify_token=SecretStr(env("APIFY_TOKEN")),
+                wb_provider=env("WB_PROVIDER") or "auto",
+                apify_timeout_s=int(env("APIFY_TIMEOUT_S") or 60),
+                apify_max_charge_usd=float(env("APIFY_MAX_CHARGE_USD") or 0.15),
                 port=int(env("PORT") or 8000),
                 dest=int(env("WB_DEST") or -1257786),
                 token=SecretStr(env("MCP_TOKEN")),
@@ -39,4 +60,4 @@ class Settings(BaseModel):
                 ).rstrip("/"),
             )
         except ValueError:
-            raise ValueError("Проверьте PORT, WB_DEST и WB_PROXY_URL") from None
+            raise ValueError("Проверьте PORT, настройки WB и Apify") from None

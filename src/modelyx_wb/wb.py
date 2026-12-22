@@ -8,6 +8,7 @@ from email.utils import parsedate_to_datetime
 import httpx
 from pydantic import TypeAdapter
 
+from .apify_client import Apify
 from .models import Article, Product, Result, Review, Search
 
 LIMIT = asyncio.Semaphore(4)
@@ -101,7 +102,8 @@ def delay(header, attempt):
 
 class WB:
     def __init__(self, settings, transport=None):
-        self.dest = settings.dest
+        self.dest = settings.catalog_dest
+        self.apify = Apify(settings, transport) if settings.use_apify else None
         self.client = httpx.AsyncClient(
             timeout=httpx.Timeout(8, connect=3),
             trust_env=False,
@@ -154,6 +156,8 @@ class WB:
             await asyncio.sleep(wait)
 
     async def search(self, request: Search):
+        if self.apify:
+            return await self._apify(request.limit, query=request.query)
         return await self._catalog(
             SEARCH,
             dict(
@@ -166,7 +170,15 @@ class WB:
             request.limit,
         )
 
+    async def _apify(self, count, **params):
+        source, code, items = await self.apify.fetch(count, **params)
+        return result({source: code}, self.dest, count, items)
+
     async def detail(self, article: Article):
+        if self.apify:
+            return await self._apify(
+                1, article=TypeAdapter(Article).validate_python(article, strict=True)
+            )
         return await self._catalog(
             DETAIL,
             dict(
@@ -267,6 +279,9 @@ class WB:
 def result(states, dest, count, products, reviews=None, warnings=None):
     notes = warnings or []
     for code in set(states.values()) - {"200"}:
+        if code.startswith("Apify"):
+            notes.append(code)
+            continue
         notes.append(
             "WB ограничил доступ (403)." if code == "403" else f"Ответ WB — {code}."
         )
@@ -282,7 +297,9 @@ def result(states, dest, count, products, reviews=None, warnings=None):
             "rating": "рейтинг",
             "feedbacks": "число отзывов",
         }
-        missing = [labels[k] for k, v in p.model_dump().items() if v is None]
+        missing = [
+            labels[k] for k, v in p.model_dump().items() if v is None and k in labels
+        ]
         if missing:
             notes.append(
                 f"{p.article} — нет данных в ответе WB по полям {', '.join(missing)}."
@@ -293,6 +310,8 @@ def result(states, dest, count, products, reviews=None, warnings=None):
         "partial": "Получена часть данных. Проверьте предупреждения.",
         "ok": "Карточки получены.",
     }[status]
+    if not products:
+        message = next((c for c in states.values() if c.startswith("Apify")), message)
     return Result(
         status=status,
         message=message,

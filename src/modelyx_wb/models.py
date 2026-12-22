@@ -16,6 +16,7 @@ class Search(Strict):
 
 class Product(Strict):
     article: Article
+    available: bool | None = None
     name: str | None = None
     brand: str | None = None
     seller_id: PositiveInt | None = None

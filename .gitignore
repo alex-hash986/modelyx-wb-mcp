@@ -41,3 +41,5 @@ __pycache__/
 
 /docs/video-*.md
 /docs/voice*-timeline.json
+
+/demo-video-kit/

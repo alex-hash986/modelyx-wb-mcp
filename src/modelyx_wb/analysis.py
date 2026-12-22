@@ -16,7 +16,7 @@ class Topics(Strict):
 
 
 class Seller(Strict):
-    id: PositiveInt
+    id: PositiveInt | None
     name: str | None
     feedbacks: int = Field(ge=0)
 
@@ -102,16 +102,24 @@ def metrics(items):
     names = {}
     pairs = 0
     for p in items:
-        if p.seller_id and p.feedbacks is not None:
+        key = p.seller_id or " ".join((p.seller or "").casefold().split())
+        if key and p.feedbacks is not None:
             pairs += 1
-            totals[p.seller_id] += p.feedbacks
+            totals[key] += p.feedbacks
             if p.seller:
-                names[p.seller_id] = p.seller
-    top = sorted(totals, key=lambda i: (-totals[i], i))[:5]
+                names[key] = p.seller
+    top = sorted(totals, key=lambda i: (-totals[i], isinstance(i, str), i))[:5]
     return Metrics(
         prices=len(prices),
         seller_pairs=pairs,
-        sellers=[Seller(id=i, name=names.get(i), feedbacks=totals[i]) for i in top]
+        sellers=[
+            Seller(
+                id=i if isinstance(i, int) else None,
+                name=names.get(i),
+                feedbacks=totals[i],
+            )
+            for i in top
+        ]
         or None,
         **{
             k: fn(prices) / 100 if prices else None
@@ -127,7 +135,9 @@ def compare_reports(now, old):
         return {p.article: (i, p) for i, p in enumerate(report.products, 1)}
 
     new, base = index(now), index(old)
-    sellers = a.seller_pairs == b.seller_pairs == 50
+    sellers = a.seller_pairs == b.seller_pairs == 50 and all(
+        s.id is not None for m in (a, b) for s in m.sellers or []
+    )
     return Changes(
         previous=old.collected_at,
         prices_rub={
